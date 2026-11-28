@@ -4,6 +4,7 @@
 
 A compact **1×1 tile** Tiny Tapeout ASIC (`sky130A`) that drives up to **56 Charlieplexed LEDs** (`8 × 7`) over a **single UART wire**, with global 4-bit PWM brightness control, configurable baud rate, and adjustable scan speed.
 
+> 🚀 **[Launch Live Browser Simulator (No Download!)](https://htmlpreview.github.io/?https://github.com/FreemanLima/tt_TinyCharlie/blob/main/sim/index.html)**
 > 📄 **[Full Project Datasheet (`docs/info.md`)](docs/info.md)** · 🛠️ **[RTL Source (`src/project.v`)](src/project.v)** · 🧪 **[Cocotb Testbench (`test/test.py`)](test/test.py)**
 
 ---

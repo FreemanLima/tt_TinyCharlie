@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TinyCharlie — Interactive Browser Simulator</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; justify-content: center; padding: 18px;
+  }
+  .wrap { max-width: 1120px; width: 100%; display: grid; gap: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  h1 { margin: 0; font-size: 1.3rem; }
+  .badge { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: #23863633; color: #7ee787; border: 1px solid #23863666; }
+  .top-grid { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .top-grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px;
+  }
+  .card h2 {
+    margin: 0 0 10px 0; font-size: 0.85rem; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.05em;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+  }
+  .grid {
+    display: grid; grid-template-columns: 28px repeat(8, 42px);
+    gap: 5px; align-items: center; justify-items: center; user-select: none;
+  }
+  .hdr { font-size: 0.72rem; color: var(--muted); font-family: monospace; }
+  .hdr.active-ph { color: #7ee787; font-weight: bold; }
+  .led {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 2px solid #30363d; background: #1c2128;
+    cursor: pointer; transition: transform 0.08s;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.62rem; color: rgba(255,255,255,0.4); font-family: monospace;
+  }
+  .led:hover { transform: scale(1.08); border-color: #6e7681; }
+  .led.diag {
+    background: transparent; border: 1px dashed #21262d; cursor: default;
+    color: #30363d; font-size: 0.68rem;
+  }
+  .led.diag:hover { transform: none; border-color: #21262d; }
+  .controls { display: grid; gap: 12px; }
+  .row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  button {
+    background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 11px; font-size: 0.82rem; cursor: pointer;
+  }
+  button:hover { background: #30363d; }
+  button.active { background: #1f6feb; border-color: #58a6ff; }
+  button.warn { border-color: #f8514966; color: #ff7b72; }
+  input[type=range] { flex: 1; accent-color: #ff5533; }
+  input[type=text] {
+    background: #0d1117; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 8px; font-family: monospace; font-size: 0.82rem; width: 90px;
+  }
+  .pins {
+    display: grid; grid-template-columns: 48px repeat(8, 1fr); gap: 3px;
+    font-family: monospace; font-size: 0.72rem; text-align: center;
+  }
+  .pin { padding: 2px 0; border-radius: 4px; }
+  .pin.H { background: #23863655; color: #7ee787; font-weight: bold; }
+  .pin.L { background: #1f6feb55; color: #79c0ff; font-weight: bold; }
+  .pin.Z { background: #21262d; color: #484f58; }
+  .wave-wrap { width: 100%; overflow-x: auto; }
+  canvas { display: block; width: 100%; height: 310px; background: #0d1117; border: 1px solid var(--border); border-radius: 8px; }
+  .uart-table { width: 100%; border-collapse: collapse; font-family: monospace; font-size: 0.78rem; }
+  .uart-table th, .uart-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #21262d; }
+  .uart-table th { color: var(--muted); font-weight: 600; }
+  .uart-box { max-height: 155px; overflow-y: auto; background: #0d1117; border: 1px solid var(--border); border-radius: 8px; }
+  .tag { padding: 1px 6px; border-radius: 4px; font-size: 0.72rem; }
+  .tag.led { background: #23863644; color: #7ee787; }
+  .tag.cmd { background: #d2992244; color: #e3b341; }
+  .stat { font-size: 0.78rem; color: var(--muted); font-family: monospace; }
+  .legend { font-size: 0.72rem; color: var(--muted); font-family: monospace; display: flex; gap: 12px; flex-wrap: wrap; }
+  a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>TinyCharlie — Cycle-Accurate Browser Simulator</h1>
+    <span class="badge" id="status">100% Client-Side · Cycle-Accurate RTL Model</span>
+  </header>
+
+  <div class="top-grid">
+    <div class="card">
+      <h2>8×8 Charlieplex Matrix (56 LEDs) <span class="stat" id="phNow">Phase 0</span></h2>
+      <div class="grid" id="grid"></div>
+      <div class="stat" style="margin-top:10px" id="stats">Click any LED to send a UART byte</div>
+    </div>
+
+    <div class="controls">
+      <div class="card">
+        <h2>Simulation Speed &amp; Stepping</h2>
+        <div class="row" style="margin-bottom:8px">
+          <button id="spdFast" class="active" onclick="setSpeed('fast')">Fast (Normal)</button>
+          <button id="spdSlow" onclick="setSpeed('slow')">Slow (Readable)</button>
+          <button id="spdUltra" onclick="setSpeed('ultra')">Ultra-Slow (1 clk)</button>
+          <button id="spdPause" onclick="setSpeed('pause')">Pause</button>
+          <button class="warn" onclick="resetChip()">Reset (rst_n)</button>
+        </div>
+        <div class="row">
+          <span class="stat">Manual Step:</span>
+          <button onclick="stepClks(1)">+1 clk</button>
+          <button onclick="stepClks(16)">+16 clks (1 bit / slot)</button>
+          <button onclick="stepClks(128)">+128 clks (1 frame)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Matrix Controls &amp; Custom UART Byte</h2>
+        <div class="row" style="margin-bottom:8px">
+          <label for="intensity" style="font-size:0.82rem;min-width:94px">Intensity: <b id="ival">7</b>/15</label>
+          <input id="intensity" type="range" min="0" max="15" value="7" />
+        </div>
+        <div class="row" style="margin-bottom:8px">
+          <button onclick="queueBytes([0x52])">Fill All</button>
+          <button onclick="queueBytes([0x12])">Clear</button>
+          <button id="swBtn" class="active" onclick="toggleSw()">SW Enable: ON</button>
+          <button id="hwBtn" class="active" onclick="toggleHw()">HW ui[7]: ON</button>
+        </div>
+        <div class="row" style="margin-bottom:8px">
+          <span class="stat">Demos:</span>
+          <button id="demoChase" onclick="toggleDemo('chase')">Chase</button>
+          <button id="demoHeart" onclick="toggleDemo('heart')">Heart</button>
+          <button id="demoRain" onclick="toggleDemo('rain')">Sparkle</button>
+          <button class="warn" onclick="stopDemo()">Stop</button>
+        </div>
+        <div class="row">
+          <span class="stat">Send Raw Hex:</span>
+          <input id="rawHex" type="text" value="0x55" placeholder="0x55" />
+          <button onclick="sendRaw()">Send Byte</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Live uio[7:0] Tri-State Scan (H / L / Hi-Z)</h2>
+        <div class="pins" id="pins"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Real-Time Signals (Last 240 Clocks)</span>
+      <span class="legend">
+        <span style="color:#f0883e">■ ui[0] RX</span>
+        <span style="color:#d2a8ff">■ uo[3] rx_valid</span>
+        <span style="color:#7ee787">■ HIGH</span>
+        <span style="color:#79c0ff">■ LOW</span>
+        <span style="color:#6e7681">┄ Hi-Z</span>
+      </span>
+    </h2>
+    <div class="wave-wrap">
+      <canvas id="wave" width="1060" height="310"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>UART Messages (8N1 LSB-First → ui[0])</h2>
+    <div class="uart-box">
+      <table class="uart-table">
+        <thead>
+          <tr><th>Cycle</th><th>Hex</th><th>Binary [7:6 | 5:3 | 2:0]</th><th>Wire (Start · D0..D7 · Stop)</th><th>Type</th><th>Decoded Meaning</th></tr>
+        </thead>
+        <tbody id="uartBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// Cycle-accurate 1-to-1 RTL model of src/project.v (tt_um_charlieplex)
+// ============================================================================
+class CharlieplexChip {
+  constructor() {
+    this.mat = new Uint8Array(64);
+    this.reset();
+  }
+  reset() {
+    this.rx_sync = 3;
+    this.busy = 0;
+    this.bitn = 0;
+    this.bcnt = 0;
+    this.shreg = 0;
+    this.rx_valid = 0;
+    this.mat.fill(0);
+    this.intensity = 7;
+    this.en_cmd = 1;
+    this.pre = 0;
+    this.pwm = 0;
+    this.phase = 0;
+    this.out_q = 1;
+    this.oe_q = 0;
+  }
+  tick(ui_in, rst_n = 1) {
+    const bsel = (ui_in >> 1) & 7;
+    const period = ((16 << bsel) - 1) & 0x7FF;
+    const half = ((8 << bsel) - 1) & 0x7FF;
+
+    // 1. UART RX next state
+    let n_rx_sync = ((this.rx_sync & 1) << 1) | (ui_in & 1);
+    let n_rx_valid = 0;
+    let n_busy = this.busy;
+    let n_bitn = this.bitn;
+    let n_bcnt = this.bcnt;
+    let n_shreg = this.shreg;
+
+    if (!rst_n) {
+      n_rx_sync = 3; n_busy = 0; n_shreg = 0;
+    } else if (!this.busy) {
+      if (!((this.rx_sync >> 1) & 1)) {
+        n_busy = 1; n_bitn = 0; n_bcnt = half;
+      }
+    } else if (this.bcnt !== 0) {
+      n_bcnt = (this.bcnt - 1) & 0x7FF;
+    } else {
+      n_bcnt = period;
+      n_bitn = (this.bitn + 1) & 0xF;
+      if (this.bitn === 0) {
+        if ((this.rx_sync >> 1) & 1) n_busy = 0;
+      } else if (this.bitn === 9) {
+        n_busy = 0;
+        n_rx_valid = (this.rx_sync >> 1) & 1;
+      } else {
+        n_shreg = (((this.rx_sync >> 1) & 1) << 7) | (this.shreg >> 1);
+      }
+    }
+
+    // 2. LED storage next state
+    const a_sel = (this.shreg >> 3) & 7;
+    const c_sel = this.shreg & 7;
+    const is_cmd = a_sel === c_sel;
+    const data = ((this.shreg >> 6) & 3) ? 1 : 0;
+    const do_fill = this.rx_valid && is_cmd && a_sel === 2;
+
+    let n_intensity = this.intensity;
+    let n_en_cmd = this.en_cmd;
+    let matOp = null;
+
+    if (!rst_n) {
+      matOp = ['fill', 0];
+      n_intensity = 7;
+      n_en_cmd = 1;
+    } else {
+      if (do_fill) matOp = ['fill', data];
+      else if (this.rx_valid && !is_cmd) matOp = ['set', this.shreg & 0x3F, data];
+
+      if (this.rx_valid && is_cmd) {
+        if (a_sel === 0) n_intensity = (this.intensity & 0xC) | ((this.shreg >> 6) & 3);
+        else if (a_sel === 1) n_intensity = (this.intensity & 0x3) | (((this.shreg >> 6) & 3) << 2);
+        else if (a_sel === 3) n_en_cmd = (this.shreg >> 6) & 1;
+      }
+    }
+
+    // 3. Scan & PWM next state
+    const scan = (ui_in >> 4) & 7;
+    const mask = (~(0xFF << scan)) & 0xFF;
+    const tick_en = (this.pre & mask) === 0;
+    let n_pre = this.pre, n_pwm = this.pwm, n_phase = this.phase;
+    if (!rst_n) {
+      n_pre = 0; n_pwm = 0; n_phase = 0;
+    } else {
+      n_pre = (this.pre + 1) & 0xFF;
+      if (tick_en) {
+        n_pwm = (this.pwm + 1) & 0xF;
+        if (this.pwm === 15) n_phase = (this.phase + 1) & 7;
+      }
+    }
+
+    // 4. Registered outputs
+    let row = 0;
+    const base = this.phase << 3;
+    for (let i = 0; i < 8; i++) if (this.mat[base + i]) row |= (1 << i);
+    const on = (this.pwm <= this.intensity) && this.en_cmd && ((ui_in >> 7) & 1);
+    const n_out_q = 1 << this.phase;
+    const n_oe_q = on ? (row | (1 << this.phase)) : 0;
+
+    // Commit all registers simultaneously
+    this.rx_sync = n_rx_sync;
+    this.rx_valid = n_rx_valid;
+    this.busy = n_busy;
+    this.bitn = n_bitn;
+    this.bcnt = n_bcnt;
+    this.shreg = n_shreg;
+    if (matOp) {
+      if (matOp[0] === 'fill') this.mat.fill(matOp[1]);
+      else this.mat[matOp[1]] = matOp[2];
+    }
+    this.intensity = n_intensity;
+    this.en_cmd = n_en_cmd;
+    this.pre = n_pre;
+    this.pwm = n_pwm;
+    this.phase = n_phase;
+    this.out_q = n_out_q;
+    this.oe_q = n_oe_q;
+  }
+  get uio_out() { return this.out_q; }
+  get uio_oe() { return this.oe_q; }
+  get uo_out() { return (this.rx_valid << 3) | this.phase; }
+}
+
+// ============================================================================
+// Simulator runtime + UI
+// ============================================================================
+const chip = new CharlieplexChip();
+let cycles = 0, rxCount = 0, hwOe = 1, swEn = true, speed = 'fast', stepBudget = 0;
+const txQueue = [];       // [bit, clks]
+const wave = [];          // [cycle, rx, rx_valid, phase, uio_out, uio_oe]
+const uartMsgs = [];
+const frameHist = [];     // [anode, lows[]]
+const phases = Array.from({length: 8}, () => Array(8).fill('Z'));
+let instant = Array.from({length: 8}, () => Array(8).fill(0));
+let curPhase = 0;
+
+function decodeByte(b, cyc) {
+  const d = (b >> 6) & 3, a = (b >> 3) & 7, c = b & 7;
+  let lsb = '';
+  for (let i = 0; i < 8; i++) lsb += (b >> i) & 1;
+  const bin = `${d.toString(2).padStart(2,'0')} | ${a.toString(2).padStart(3,'0')} | ${c.toString(2).padStart(3,'0')}`;
+  let kind = 'led', desc = `LED(A${a}, C${c}) → ${d ? 'ON' : 'OFF'}`;
+  if (a === c) {
+    kind = 'cmd';
+    if (a === 0) desc = `CMD 0: intensity[1:0] = ${d}`;
+    else if (a === 1) desc = `CMD 1: intensity[3:2] = ${d}`;
+    else if (a === 2) desc = `CMD 2: ${d ? 'Fill all ON' : 'Clear all'}`;
+    else if (a === 3) desc = `CMD 3: SW Enable = ${(d & 1) ? 'ON' : 'OFF (Hi-Z)'}`;
+    else desc = `CMD ${a}: Reserved (ignored)`;
+  }
+  return { cycle: cyc, hex: '0x' + b.toString(16).toUpperCase().padStart(2,'0'), bin, wire: `0 · ${lsb} · 1`, kind, desc };
+}
+
+function stepOneClock() {
+  let rx = 1;
+  if (txQueue.length) {
+    rx = txQueue[0][0];
+    txQueue[0][1]--;
+    if (txQueue[0][1] <= 0) txQueue.shift();
+  }
+  const ui_in = (hwOe << 7) | rx; // bsel=0 (16 clks/bit), scan=0
+  chip.tick(ui_in, 1);
+  cycles++;
+
+  const uo = chip.uo_out, oe = chip.uio_oe, out = chip.uio_out;
+  const rxVal = (uo >> 3) & 1;
+  curPhase = uo & 7;
+  if (rxVal) rxCount++;
+
+  wave.push([cycles, rx, rxVal, curPhase, out, oe]);
+  if (wave.length > 240) wave.shift();
+
+  const highs = [], lows = [];
+  for (let p = 0; p < 8; p++) {
+    if ((oe >> p) & 1) {
+      if ((out >> p) & 1) highs.push(p); else lows.push(p);
+    }
+  }
+  instant = Array.from({length: 8}, () => Array(8).fill(0));
+  if (highs.length) {
+    const a = highs[0];
+    frameHist.push([a, lows]);
+    for (const c of lows) instant[a][c] = 1;
+    phases[a] = Array.from({length: 8}, (_, p) => p === a ? 'H' : (lows.includes(p) ? 'L' : 'Z'));
+  } else {
+    frameHist.push([-1, []]);
+    phases[curPhase] = Array(8).fill('Z');
+  }
+  if (frameHist.length > 128) frameHist.shift();
+}
+
+const grid = document.getElementById('grid');
+const pinsEl = document.getElementById('pins');
+const uartBody = document.getElementById('uartBody');
+const canvas = document.getElementById('wave');
+const ctx = canvas.getContext('2d');
+const ledEls = Array.from({length: 8}, () => Array(8).fill(null));
+const rowHdrs = [];
+const ledState = Array.from({length: 8}, () => Array(8).fill(false));
+let demoTimer = null, demoKind = null, demoStep = 0;
+
+grid.appendChild(Object.assign(document.createElement('div'), {className:'hdr', textContent:'A\\C'}));
+for (let c = 0; c < 8; c++) grid.appendChild(Object.assign(document.createElement('div'), {className:'hdr', textContent:'C'+c}));
+for (let a = 0; a < 8; a++) {
+  const rh = Object.assign(document.createElement('div'), {className:'hdr', textContent:'A'+a});
+  grid.appendChild(rh); rowHdrs.push(rh);
+  for (let c = 0; c < 8; c++) {
+    const d = document.createElement('div');
+    if (a === c) {
+      d.className = 'led diag'; d.textContent = '—'; d.title = `Diagonal (${a},${c}) = Command ${a}`;
+    } else {
+      d.className = 'led'; d.textContent = `${a},${c}`; d.title = `LED Anode ${a} → Cathode ${c}`;
+      d.onclick = () => {
+        stopDemo();
+        const next = !ledState[a][c]; ledState[a][c] = next;
+        queueBytes([((next ? 1 : 0) << 6) | (a << 3) | c]);
+      };
+    }
+    grid.appendChild(d); ledEls[a][c] = d;
+  }
+}
+
+function queueBytes(bytes) {
+  for (const b of bytes) {
+    if (b === 0x52) for (let a=0;a<8;a++) for (let c=0;c<8;c++) if (a!==c) ledState[a][c]=true;
+    if (b === 0x12) for (let a=0;a<8;a++) for (let c=0;c<8;c++) ledState[a][c]=false;
+    uartMsgs.unshift(decodeByte(b & 0xFF, cycles));
+    if (uartMsgs.length > 20) uartMsgs.pop();
+    txQueue.push([0, 16]);
+    for (let i = 0; i < 8; i++) txQueue.push([(b >> i) & 1, 16]);
+    txQueue.push([1, 16], [1, 4]);
+  }
+}
+
+function sendRaw() {
+  const val = parseInt(document.getElementById('rawHex').value.trim(), 16);
+  if (!isNaN(val)) queueBytes([val & 0xFF]);
+}
+
+function setSpeed(mode) {
+  speed = mode;
+  ['Fast','Slow','Ultra','Pause'].forEach(k => document.getElementById('spd'+k).classList.toggle('active', k.toLowerCase() === mode));
+}
+
+function stepClks(n) { setSpeed('pause'); stepBudget += n; }
+
+function resetChip() {
+  stopDemo();
+  chip.reset();
+  txQueue.length = 0; frameHist.length = 0; wave.length = 0; uartMsgs.length = 0;
+  cycles = 0; rxCount = 0; swEn = true; hwOe = 1;
+  for (let a=0;a<8;a++) for (let c=0;c<8;c++) ledState[a][c]=false;
+  document.getElementById('intensity').value = 7;
+  document.getElementById('ival').textContent = '7';
+  document.getElementById('swBtn').textContent = 'SW Enable: ON';
+  document.getElementById('swBtn').classList.add('active');
+  document.getElementById('hwBtn').textContent = 'HW ui[7]: ON';
+  document.getElementById('hwBtn').classList.add('active');
+}
+
+document.getElementById('intensity').oninput = (e) => {
+  const v = parseInt(e.target.value, 10);
+  document.getElementById('ival').textContent = v;
+  queueBytes([((v & 3) << 6) | 0x00, (((v >> 2) & 3) << 6) | 0x09]);
+};
+
+function toggleSw() {
+  swEn = !swEn;
+  const btn = document.getElementById('swBtn');
+  btn.textContent = `SW Enable: ${swEn ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', swEn);
+  queueBytes([swEn ? 0x5B : 0x1B]);
+}
+
+function toggleHw() {
+  hwOe = hwOe ? 0 : 1;
+  const btn = document.getElementById('hwBtn');
+  btn.textContent = `HW ui[7]: ${hwOe ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', !!hwOe);
+}
+
+const ALL_LEDS = [];
+for (let a=0;a<8;a++) for (let c=0;c<8;c++) if (a!==c) ALL_LEDS.push([a,c]);
+const HEART = [[1,2],[1,5],[2,1],[2,3],[2,4],[2,6],[3,1],[3,6],[4,2],[4,5],[5,3],[5,4]];
+
+function stopDemo() {
+  if (demoTimer) clearInterval(demoTimer);
+  demoTimer = null; demoKind = null;
+  ['demoChase','demoHeart','demoRain'].forEach(id => document.getElementById(id).classList.remove('active'));
+}
+
+function toggleDemo(kind) {
+  if (demoKind === kind) { stopDemo(); return; }
+  stopDemo();
+  demoKind = kind; demoStep = 0;
+  document.getElementById({chase:'demoChase', heart:'demoHeart', rain:'demoRain'}[kind]).classList.add('active');
+  if (kind === 'heart') {
+    queueBytes([0x12, ...HEART.map(([a,c]) => (1<<6)|(a<<3)|c)]);
+    demoTimer = setInterval(() => {
+      const lvl = [3,5,8,11,14,15,14,11,8,5][demoStep++ % 10];
+      document.getElementById('intensity').value = lvl;
+      document.getElementById('ival').textContent = lvl;
+      queueBytes([((lvl&3)<<6)|0x00, (((lvl>>2)&3)<<6)|0x09]);
+    }, 200);
+  } else if (kind === 'chase') {
+    queueBytes([0x12]);
+    demoTimer = setInterval(() => {
+      const prev = ALL_LEDS[(demoStep + 55) % 56], cur = ALL_LEDS[demoStep % 56];
+      demoStep++;
+      queueBytes([(prev[0]<<3)|prev[1], (1<<6)|(cur[0]<<3)|cur[1]]);
+    }, 110);
+  } else if (kind === 'rain') {
+    queueBytes([0x12]);
+    demoTimer = setInterval(() => {
+      const [a, c] = ALL_LEDS[Math.floor(Math.random() * 56)];
+      queueBytes([((Math.random() > 0.45 ? 1 : 0)<<6)|(a<<3)|c]);
+    }, 130);
+  }
+}
+
+function drawWaves() {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  if (wave.length < 2) return;
+  const left = 84, right = W - 12, plotW = right - left;
+  const rows = [
+    {label: 'ui[0] RX', type: 'bit', idx: 1, color: '#f0883e'},
+    {label: 'uo[3] val', type: 'bit', idx: 2, color: '#d2a8ff'},
+    {label: 'phase', type: 'bus', idx: 3, color: '#58a6ff'},
+    ...Array.from({length: 8}, (_, p) => ({label: `uio[${p}]`, type: 'tri', pin: p}))
+  ];
+  const rowH = (H - 14) / rows.length, n = wave.length, dx = plotW / Math.max(n - 1, 1);
+  ctx.font = '11px monospace';
+  rows.forEach((r, ri) => {
+    const yTop = 8 + ri * rowH + 3, yBot = 8 + (ri + 1) * rowH - 5, yMid = (yTop + yBot) / 2;
+    ctx.strokeStyle = '#1c2128'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(left, yBot + 4); ctx.lineTo(right, yBot + 4); ctx.stroke();
+    ctx.fillStyle = r.color || '#8b949e'; ctx.fillText(r.label, 8, yMid + 4);
+
+    if (r.type === 'bit') {
+      ctx.strokeStyle = r.color; ctx.lineWidth = 1.8; ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const x = left + i * dx, y = wave[i][r.idx] ? yTop : yBot;
+        if (i === 0) ctx.moveTo(x, y);
+        else { const py = wave[i-1][r.idx] ? yTop : yBot; if (py !== y) ctx.lineTo(x, py); ctx.lineTo(x, y); }
+      }
+      ctx.stroke();
+    } else if (r.type === 'bus') {
+      let start = 0;
+      for (let i = 1; i <= n; i++) {
+        if (i === n || wave[i][3] !== wave[start][3]) {
+          const x0 = left + start * dx, x1 = left + i * dx;
+          ctx.strokeStyle = '#58a6ff88'; ctx.lineWidth = 1.2;
+          ctx.strokeRect(x0, yTop, Math.max(x1 - x0, 1), yBot - yTop);
+          if (x1 - x0 > 14) { ctx.fillStyle = '#79c0ff'; ctx.fillText('P' + wave[start][3], x0 + 3, yMid + 4); }
+          start = i;
+        }
+      }
+    } else if (r.type === 'tri') {
+      for (let i = 0; i < n - 1; i++) {
+        const oe = (wave[i][5] >> r.pin) & 1, out = (wave[i][4] >> r.pin) & 1;
+        const x0 = left + i * dx, x1 = left + (i + 1) * dx;
+        ctx.beginPath();
+        if (!oe) { ctx.strokeStyle = '#484f58'; ctx.lineWidth = 1.2; ctx.setLineDash([2,2]); ctx.moveTo(x0, yMid); ctx.lineTo(x1, yMid); }
+        else if (out) { ctx.strokeStyle = '#7ee787'; ctx.lineWidth = 2.0; ctx.setLineDash([]); ctx.moveTo(x0, yTop); ctx.lineTo(x1, yTop); }
+        else { ctx.strokeStyle = '#79c0ff'; ctx.lineWidth = 2.0; ctx.setLineDash([]); ctx.moveTo(x0, yBot); ctx.lineTo(x1, yBot); }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+  });
+}
+
+function render() {
+  const lit = Array.from({length: 8}, () => Array(8).fill(0));
+  for (const [a, lows] of frameHist) if (a >= 0) for (const c of lows) lit[a][c]++;
+
+  document.getElementById('phNow').textContent = `Phase ${curPhase}`;
+  rowHdrs.forEach((h, idx) => h.classList.toggle('active-ph', idx === curPhase));
+
+  let litCount = 0;
+  for (let a = 0; a < 8; a++) {
+    for (let c = 0; c < 8; c++) {
+      if (a === c) continue;
+      const duty = lit[a][c] / 16.0, inst = instant[a][c], el = ledEls[a][c];
+      if (duty > 0 || inst) {
+        if (duty > 0) litCount++;
+        const d = Math.max(duty, inst ? 0.9 : 0);
+        const alpha = 0.25 + 0.75 * d, glow = Math.round(4 + 18 * d);
+        el.style.background = `rgba(255, 68, 34, ${alpha.toFixed(2)})`;
+        el.style.borderColor = inst && speed !== 'fast' ? '#7ee787' : `rgba(255, 160, 120, ${alpha.toFixed(2)})`;
+        el.style.boxShadow = `0 0 ${glow}px rgba(255, 68, 34, ${(0.85 * d).toFixed(2)})`;
+        el.style.color = '#fff';
+      } else {
+        el.style.background = '#1c2128'; el.style.borderColor = '#30363d';
+        el.style.boxShadow = 'none'; el.style.color = 'rgba(255,255,255,0.35)';
+      }
+    }
+  }
+
+  document.getElementById('stats').textContent =
+    `Lit: ${litCount}/56 · Valid UART bytes: ${rxCount} · Cycle: ${cycles} · TX queue: ${txQueue.length} bits`;
+
+  let html = '<div class="hdr">Phase</div>';
+  for (let p = 0; p < 8; p++) html += `<div class="hdr">uio${p}</div>`;
+  for (let ph = 0; ph < 8; ph++) {
+    html += `<div class="hdr${ph===curPhase?' active-ph':''}">P${ph}</div>`;
+    for (let p = 0; p < 8; p++) html += `<div class="pin ${phases[ph][p]}">${phases[ph][p]}</div>`;
+  }
+  pinsEl.innerHTML = html;
+
+  drawWaves();
+
+  uartBody.innerHTML = uartMsgs.map(m => `
+    <tr>
+      <td>${m.cycle}</td><td><b>${m.hex}</b></td><td>${m.bin}</td><td>${m.wire}</td>
+      <td><span class="tag ${m.kind}">${m.kind.toUpperCase()}</span></td><td>${m.desc}</td>
+    </tr>
+  `).join('');
+  document.getElementById('status').textContent = `Live · ${speed.toUpperCase()} · Browser RTL Sim`;
+}
+
+let lastStepTime = 0;
+function loop(ts) {
+  if (speed === 'fast') {
+    const clks = txQueue.length ? txQueue.reduce((s, x) => s + x[1], 0) + 128 : 128;
+    for (let i = 0; i < clks; i++) stepOneClock();
+    render();
+  } else if (speed === 'slow') {
+    if (ts - lastStepTime >= 80) {
+      lastStepTime = ts;
+      for (let i = 0; i < 8; i++) stepOneClock();
+      render();
+    }
+  } else if (speed === 'ultra') {
+    if (ts - lastStepTime >= 120) {
+      lastStepTime = ts;
+      stepOneClock();
+      render();
+    }
+  } else {
+    if (stepBudget > 0) {
+      const n = Math.min(stepBudget, 128);
+      stepBudget -= n;
+      for (let i = 0; i < n; i++) stepOneClock();
+      render();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+// Start with a welcoming Heart pattern so it looks alive immediately
+for (let i = 0; i < 128; i++) stepOneClock();
+queueBytes([0xC0, 0xC9, ...HEART.map(([a,c]) => (1<<6)|(a<<3)|c)]);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
