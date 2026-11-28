@@ -1,7 +1,7 @@
 # Tiny Tapeout project information
 project:
   title:        "Single-wire 8x8 Charlieplex LED controller"      # Project title
-  author:       ""      # Your name
+  author:        "FreemanLima"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "UART-addressed 56-LED charlieplex driver with global PWM intensity"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
