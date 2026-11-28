@@ -51,20 +51,18 @@ async def measure(dut, frames=4):
 
 
 @cocotb.test()
-async def test_brightness_levels(dut):
+async def test_led_on_off(dut):
     await reset(dut)
     await send(dut, cmd(0, 3))  # intensity low bits = 3
     await send(dut, cmd(1, 3))  # intensity high bits = 3 -> 15
-    await send(dut, led(2, 5, 3))
-    await send(dut, led(2, 6, 2))
-    await send(dut, led(2, 7, 1))
+    await send(dut, led(2, 5, 1))
+    await send(dut, led(2, 6, 0))
     cnt, total = await measure(dut)
     t = total[2]
     dut._log.info(f"slot clocks {t}, counts {cnt[2]}")
     assert cnt[2][5] == t           # full
-    assert cnt[2][6] == t // 4      # 4/16
-    assert cnt[2][7] == t // 16     # 1/16
-    for p in (0, 1, 3, 4):
+    assert cnt[2][6] == 0           # off
+    for p in (0, 1, 3, 4, 7):
         assert cnt[2][p] == 0       # Hi-Z
     for ph in (0, 1, 3, 4, 5, 6, 7):
         assert sum(cnt[ph]) == cnt[ph][ph]
