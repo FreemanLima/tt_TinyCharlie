@@ -50,6 +50,7 @@ module tt_um_charlieplex (
     if (!rst_n) begin
       rx_sync <= 2'b11;
       busy    <= 1'b0;
+      shreg   <= 8'd0;
     end else if (!busy) begin
       if (!rx_sync[1]) begin  // start edge
         busy <= 1'b1;
@@ -85,9 +86,10 @@ module tt_um_charlieplex (
   wire       do_fill = rx_valid && is_cmd && (a_sel == 3'd2);
 
   always @(posedge clk) begin
-    if (!rst_n || do_fill) begin
-      // reset clears, "fill" command fills (shares the same mux)
-      mat <= {64{rst_n & data}};
+    if (!rst_n) begin
+      mat <= 64'd0;
+    end else if (do_fill) begin
+      mat <= {64{data}};
     end else if (rx_valid && !is_cmd) begin
       mat[shreg[5:0]] <= data;
     end
