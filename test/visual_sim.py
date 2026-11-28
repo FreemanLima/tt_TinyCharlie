@@ -10,8 +10,9 @@ from cocotb_tools.runner import get_runner
 
 here = Path(__file__).resolve().parent
 
-# Automatically add OSS CAD Suite (if installed locally) to PATH on Windows
-for candidate in (Path(r"C:\Users\User\tools\oss-cad-suite\bin"), Path(r"C:\Users\User\tools\oss-cad-suite\lib")):
+# Automatically add a local OSS CAD Suite install (~/tools/oss-cad-suite) to PATH if present
+oss_root = Path.home() / "tools" / "oss-cad-suite"
+for candidate in (oss_root / "bin", oss_root / "lib"):
     if candidate.is_dir() and str(candidate) not in os.environ.get("PATH", ""):
         os.environ["PATH"] = str(candidate) + os.pathsep + os.environ.get("PATH", "")
 
